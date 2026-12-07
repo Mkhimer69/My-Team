@@ -15,7 +15,10 @@ from homeassistant.util import dt as dt_util
 from .const import (
     ATTR_DEGRADED,
     DOMAIN,
+    FINISHED_STATUSES,
+    LIVE_STATUSES,
     MANUFACTURER,
+    MATCH_OVER_AFTER,
     PROVIDER_LABELS,
     VERSION,
 )
@@ -60,6 +63,34 @@ def _team_is_home(team_name: str, event: dict[str, Any]) -> bool | None:
     if wanted and wanted == away:
         return False
     return None
+
+
+def match_state(event: dict[str, Any] | None, start: datetime | None) -> str:
+    """`scheduled`, `live` or `finished` — never guessed from the clock alone.
+
+    A kickoff in the past used to be treated as "live" forever, so a card showed
+    LIVE NOW hours after the final whistle. The provider status wins; the clock
+    is only a bounded fallback for the three hours a match can last.
+    """
+    if not event:
+        return "scheduled"
+
+    status = str(event.get("status") or "").strip().lower()
+    if status in FINISHED_STATUSES:
+        return "finished"
+    if status in LIVE_STATUSES:
+        return "live"
+    if str(event.get("postponed") or "").strip().lower() in {"yes", "true"}:
+        return "scheduled"
+    if start is None:
+        return "scheduled"
+
+    now = datetime.now(UTC)
+    if now < start:
+        return "scheduled"
+    if (now - start).total_seconds() < MATCH_OVER_AFTER:
+        return "live"
+    return "finished"
 
 
 class SportsTeamSensor(CoordinatorEntity[SportsTeamCoordinator], SensorEntity):
@@ -137,6 +168,9 @@ class SportsTeamSensor(CoordinatorEntity[SportsTeamCoordinator], SensorEntity):
             "season": event.get("season"),
             "round": event.get("round"),
             "status": event.get("status"),
+            "match_state": match_state(event, start),
+            "home_score": event.get("home_score"),
+            "away_score": event.get("away_score"),
             "date": event.get("date"),
             "kickoff_utc": start.isoformat() if start else None,
             "kickoff_local": local_start.isoformat() if local_start else None,

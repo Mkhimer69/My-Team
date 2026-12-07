@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "sports_team_tracker"
 NAME = "My Team"
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 
 # ── config keys ────────────────────────────────────────────────────────────────
 CONF_TEAM_ID = "team_id"
@@ -49,6 +49,54 @@ MATCH_DAY_INTERVAL = 30              # minutes — kickoff is within 12 h
 LIVE_INTERVAL = 10                   # minutes — kickoff is near / match is on
 LIVE_WINDOW = 3 * 60 * 60            # seconds after kickoff still polled fast
 MATCH_DAY_WINDOW = 12 * 60 * 60      # seconds before kickoff that “match day” starts
+
+# A kickoff in the past is not proof of a live match. A game plus half time,
+# stoppage, extra time and penalties fits inside three hours, so anything older
+# than this is over even when the provider has not said so (and a finished
+# fixture must never be handed back as the *next* match).
+MATCH_OVER_AFTER = 3 * 60 * 60       # seconds
+
+# Provider status strings, lower-cased, that mean the match is over / on.
+FINISHED_STATUSES = {
+    "ft",
+    "aet",
+    "pen",
+    "pens",
+    "final",
+    "finished",
+    "full time",
+    "fulltime",
+    "match finished",
+    "after extra time",
+    "after penalties",
+    "abandoned",
+    "match abandoned",
+    "cancelled",
+    "match cancelled",
+    "awarded",
+    "match awarded",
+    "no result",
+}
+
+LIVE_STATUSES = {
+    "1h",
+    "2h",
+    "ht",
+    "live",
+    "in progress",
+    "inprogress",
+    "halftime",
+    "half time",
+    "et",
+    "bt",
+    "p",
+    "extra time",
+    "penalties",
+    "1st half",
+    "2nd half",
+    "first half",
+    "second half",
+}
 
 # ── misc ───────────────────────────────────────────────────────────────────────
 ATTR_DEGRADED = "data_degraded"

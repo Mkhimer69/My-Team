@@ -30,6 +30,8 @@ from .const import (
     DEFAULT_API_KEY,
     ESPN_SEARCH,
     ESPN_SITE,
+    FINISHED_STATUSES,
+    MATCH_OVER_AFTER,
     PROVIDER_ESPN,
     PROVIDER_THESPORTSDB,
     TSDB_BASE,
@@ -89,6 +91,21 @@ def _parse_dt(value: Any) -> datetime | None:
 def _event_key(event: dict[str, Any]) -> str:
     """Stable identity for de-duplication across refreshes."""
     return f"{event.get('provider')}:{event.get('id')}"
+
+
+def event_is_over(event: dict[str, Any]) -> bool:
+    """Whether this fixture is over: a finished status, or kickoff long ago.
+
+    Both APIs keep returning today's fixture for a while after full time, so the
+    snapshot has to decide for itself instead of trusting the ordering.
+    """
+    status = str(event.get("status") or "").strip().lower()
+    if status in FINISHED_STATUSES:
+        return True
+    start = event.get("start")
+    if not isinstance(start, datetime):
+        return False
+    return (datetime.now(UTC) - start).total_seconds() > MATCH_OVER_AFTER
 
 
 # ── normalization ──────────────────────────────────────────────────────────────
@@ -335,6 +352,13 @@ class TheSportsDBProvider:
         if errors:
             _LOGGER.debug("TheSportsDB partial failure: %s", errors)
 
+        # A finished match must never come back as "next" — TheSportsDB keeps
+        # listing today's fixture after full time. It belongs in the results.
+        just_finished = [e for e in upcoming if event_is_over(e)]
+        if just_finished:
+            recent.extend(just_finished)
+            upcoming = [e for e in upcoming if not event_is_over(e)]
+
         upcoming.sort(key=lambda e: e["start"] or datetime.max.replace(tzinfo=UTC))
         recent.sort(key=lambda e: e["start"] or datetime.min.replace(tzinfo=UTC))
 
@@ -435,7 +459,6 @@ class EspnProvider:
         if isinstance(team_data, Exception) and isinstance(schedule_data, Exception):
             raise ProviderError(f"ESPN unreachable: {team_data}")
 
-        now = datetime.now(UTC)
         upcoming: dict[str, dict[str, Any]] = {}
         finished: list[dict[str, Any]] = []
 
@@ -466,7 +489,7 @@ class EspnProvider:
                 start = parsed["start"]
                 if not start:
                     continue
-                if (start - now).total_seconds() >= -3 * 3600:
+                if not event_is_over(parsed):
                     upcoming.setdefault(parsed["id"] or parsed["name"], parsed)
                 else:
                     finished.append(parsed)

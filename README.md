@@ -9,7 +9,7 @@ Powered by [TheSportsDB](https://www.thesportsdb.com/) · Native HA entities · 
 
 ![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5?logo=home-assistant&logoColor=white)
 ![Release](https://img.shields.io/github/v/release/Mkhimer69/My-Team)
-![Version](https://img.shields.io/badge/version-0.4.0-blue)
+![Version](https://img.shields.io/badge/version-0.4.1-blue)
 ![Stars](https://img.shields.io/github/stars/Mkhimer69/My-Team?style=flat)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -26,7 +26,9 @@ and match-day automations. No YAML required.
 ## ✨ Features
 - ⚽ Track **multiple teams**, each with its own entities
 - 🔎 Team search built into the config flow
-- 📅 Next upcoming match, auto-advancing when a match ends
+- 📅 Next upcoming match, auto-advancing the moment a match is over
+- 🟢🔚 Match state (`scheduled` / `live` / `finished`) and the score — a kickoff
+  in the past alone is never shown as LIVE
 - 🕒 Kickoff time as a native **timestamp sensor** (automation-ready)
 - 🌍 All times converted to your Home Assistant timezone
 - 🏟️ Venue, city, league, season & match status
@@ -85,7 +87,9 @@ show_venue: true       # optional
 ```
 
 It shows the league badge, `Home vs Away`, **Today / Tomorrow / weekday · kickoff
-· in 2d 4h 12m**, and flips to **🔴 LIVE NOW** at kickoff. Tap opens the sensor.
+· in 2d 4h 12m**, switches to **🔴 LIVE NOW** while the match is on, and then
+shows **Full time · 2–1** — a kickoff in the past alone is no longer treated as a
+live match. Tap opens the sensor.
 
 <details>
 <summary><b>Prefer the Mushroom version?</b></summary>
@@ -113,7 +117,9 @@ State: `Al Ahly vs Smouha`
 | `league` / `season` | Competition info |
 | `date` / `api_time_utc` / `local_time` | Kickoff details |
 | `venue` / `city` / `country` | Where |
-| `status` / `postponed` | Match state |
+| `status` / `postponed` | Raw provider status |
+| `match_state` | `scheduled` / `live` / `finished` (provider status first, 3 h clock fallback) |
+| `home_score` / `away_score` | Final score once the match is over |
 | `league_badge` / `home_team_badge` / `away_team_badge` | Artwork URLs |
 | `event_id` / `home_team_id` / `away_team_id` | IDs |
 
@@ -125,7 +131,8 @@ and match-day automations.
 ## 🎨 Match-Day Cards (Mushroom + card-mod)
 
 The screenshot above is a **vertical stack of Mushroom template cards** — one per
-team, color-coded, with a live countdown that flips to **🔴 LIVE NOW** at kickoff.
+team, color-coded, with a live countdown that switches to **🔴 LIVE NOW** while
+the match is on and to **Full time** once it is over.
 
 **Prerequisites** (HACS → **Frontend**):
 - [Mushroom](https://github.com/piitaya/lovelace-mushroom)
@@ -135,7 +142,8 @@ team, color-coded, with a live countdown that flips to **🔴 LIVE NOW** at kick
 - `picture:` pulls the **league badge** from the sensor attributes
 - `primary:` = `home_team vs away_team`
 - `secondary:` computes `match_time − now()` → renders **Today / Tomorrow / weekday**,
-  the kickoff hour, and a live `Xd Xh Xm` countdown; **negative diff = LIVE**
+  the kickoff hour, and a live `Xd Xh Xm` countdown; **`match_state` = LIVE /
+  Full time**, so a finished match stops claiming to be live
 - `card_mod` adds the colored left border — pick one accent color per team
 
 **Template** (duplicate the block per team — change the entity and accent color):
@@ -153,10 +161,13 @@ cards:
       {% set t = state_attr('sensor.zamalek_next_match_2','local_time') %}
       {% set ts = as_timestamp((d or '1970-01-01') ~ 'T' ~ (t or '00:00:00'), 0) %}
       {% set diff = ts - as_timestamp(now()) %}
+      {% set phase = state_attr('sensor.zamalek_next_match_2', 'match_state') %}
       {% if states('sensor.zamalek_next_match_2') in ['unknown','unavailable'] %}
         no data
-      {% elif diff < 0 %}
+      {% elif phase == 'live' or (not phase and -10800 < diff < 0) %}
         🔴 LIVE NOW
+      {% elif phase == 'finished' or diff < 0 %}
+        Full time
       {% else %}
         {{ 'Today' if diff < 86400 else 'Tomorrow' if diff < 172800
            else ts | timestamp_custom('%a %d %b') }} · {{ (t or '')[:5] }}
@@ -180,10 +191,13 @@ cards:
       {% set t = state_attr('sensor.barcelona_next_match','local_time') %}
       {% set ts = as_timestamp((d or '1970-01-01') ~ 'T' ~ (t or '00:00:00'), 0) %}
       {% set diff = ts - as_timestamp(now()) %}
+      {% set phase = state_attr('sensor.barcelona_next_match', 'match_state') %}
       {% if states('sensor.barcelona_next_match') in ['unknown','unavailable'] %}
         no data
-      {% elif diff < 0 %}
+      {% elif phase == 'live' or (not phase and -10800 < diff < 0) %}
         🔴 LIVE NOW
+      {% elif phase == 'finished' or diff < 0 %}
+        Full time
       {% else %}
         {{ 'Today' if diff < 86400 else 'Tomorrow' if diff < 172800
            else ts | timestamp_custom('%a %d %b') }} · {{ (t or '')[:5] }}

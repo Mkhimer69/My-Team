@@ -4,7 +4,8 @@
  * Shipped inside the integration: no Mushroom, no card-mod, no YAML template to
  * copy. Add it as `custom:sports-team-card` and pick a team's "Next match"
  * entity; the card renders the league badge, the fixture, the kickoff and a
- * live countdown, and flips to LIVE NOW at kickoff.
+ * live countdown, LIVE NOW while the match is on, and the final score once it
+ * is over (a kickoff in the past is not a live match by itself).
  *
  * Config:
  *   entity: sensor.<team>_next_match   (required)
@@ -13,6 +14,23 @@
  */
 
 const ACCENT_DEFAULT = '#43a047';
+
+// A kickoff in the past is not proof of a live match: a game plus half time,
+// stoppage, extra time and penalties fits in three hours.
+const MATCH_OVER_AFTER_MS = 3 * 60 * 60 * 1000;
+
+const FINISHED_STATUSES = [
+  'ft', 'aet', 'pen', 'pens', 'final', 'finished', 'full time', 'fulltime',
+  'match finished', 'after extra time', 'after penalties', 'abandoned',
+  'match abandoned', 'cancelled', 'match cancelled', 'awarded',
+  'match awarded', 'no result'
+];
+
+const LIVE_STATUSES = [
+  '1h', '2h', 'ht', 'live', 'in progress', 'inprogress', 'halftime',
+  'half time', 'et', 'bt', 'p', 'extra time', 'penalties', '1st half',
+  '2nd half', 'first half', 'second half'
+];
 
 class SportsTeamCard extends HTMLElement {
   static getStubConfig(hass) {
@@ -179,6 +197,12 @@ class SportsTeamCard extends HTMLElement {
   }
 
   _kickoff(a) {
+    // ISO with offset from the integration beats any hand-built string
+    for (const iso of [a.kickoff_local, a.kickoff_utc]) {
+      if (!iso) continue;
+      const parsed = Date.parse(iso);
+      if (!Number.isNaN(parsed)) return parsed;
+    }
     const date = a.date;
     if (!date) return null;
     const time = (a.local_time || '00:00:00').slice(0, 8);
@@ -186,12 +210,42 @@ class SportsTeamCard extends HTMLElement {
     return Number.isNaN(ts) ? null : ts;
   }
 
+  _score(a) {
+    const home = a.home_score;
+    const away = a.away_score;
+    const missing = v => v === null || v === undefined || v === '';
+    if (missing(home) || missing(away)) return '';
+    return `${home}–${away}`;
+  }
+
+  _phase(ts, a) {
+    // The integration's own verdict wins; status strings and the clock are the
+    // fallback when an older backend does not send it.
+    const reported = String(a.match_state || '').toLowerCase();
+    if (['finished', 'live', 'scheduled'].includes(reported)) return reported;
+
+    const status = String(a.status || '').trim().toLowerCase();
+    if (FINISHED_STATUSES.includes(status)) return 'finished';
+    if (LIVE_STATUSES.includes(status)) return 'live';
+    if (!ts) return 'scheduled';
+
+    const elapsed = Date.now() - ts;
+    if (elapsed < 0) return 'scheduled';
+    return elapsed < MATCH_OVER_AFTER_MS ? 'live' : 'finished';
+  }
+
   _when(ts, a) {
     const clock = (a.local_time || '').slice(0, 5);
     if (!ts) return clock || 'time to be confirmed';
 
+    const phase = this._phase(ts, a);
+    if (phase === 'finished') {
+      const score = this._score(a);
+      return score ? `Full time · ${score}` : 'Full time';
+    }
+    if (phase === 'live') return `🔴 LIVE NOW${clock ? ` · kicked off ${clock}` : ''}`;
+
     const diff = Math.round((ts - Date.now()) / 1000);
-    if (diff < 0) return `🔴 LIVE NOW${clock ? ` · kicked off ${clock}` : ''}`;
 
     const day = diff < 86400 ? 'Today'
       : diff < 172800 ? 'Tomorrow'
