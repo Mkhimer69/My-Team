@@ -9,7 +9,7 @@ Powered by [TheSportsDB](https://www.thesportsdb.com/) · Native HA entities · 
 
 ![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5?logo=home-assistant&logoColor=white)
 ![Release](https://img.shields.io/github/v/release/Mkhimer69/My-Team)
-![Version](https://img.shields.io/badge/version-0.4.1-blue)
+![Version](https://img.shields.io/badge/version-0.5.0-blue)
 ![Stars](https://img.shields.io/github/stars/Mkhimer69/My-Team?style=flat)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -27,6 +27,9 @@ and match-day automations. No YAML required.
 - ⚽ Track **multiple teams**, each with its own entities
 - 🔎 Team search built into the config flow
 - 📅 Next upcoming match, auto-advancing the moment a match is over
+- 🔁 **Second source fills a missing fixture.** If TheSportsDB lists only a
+  finished game (league break, or a cup match it does not carry) the next match
+  comes from ESPN instead of showing “No upcoming match”
 - 🟢🔚 Match state (`scheduled` / `live` / `finished`) and the score — a kickoff
   in the past alone is never shown as LIVE
 - 🕒 Kickoff time as a native **timestamp sensor** (automation-ready)
@@ -118,6 +121,7 @@ State: `Al Ahly vs Smouha`
 | `date` / `api_time_utc` / `local_time` | Kickoff details |
 | `venue` / `city` / `country` | Where |
 | `status` / `postponed` | Raw provider status |
+| `next_match_provider` / `event_provider` | Which source supplied this match |
 | `match_state` | `scheduled` / `live` / `finished` (provider status first, 3 h clock fallback) |
 | `home_score` / `away_score` | Final score once the match is over |
 | `league_badge` / `home_team_badge` / `away_team_badge` | Artwork URLs |
@@ -283,8 +287,9 @@ data:
 ```
 
 ## 🔄 Data Updates
-Fixtures refresh every **3 hours**; when a match ends, the integration
-automatically advances to the next fixture. All football data is provided by
+Fixtures refresh every **3 hours** (faster near kickoff); when a match ends, the
+integration automatically advances to the next fixture. When one source has no
+upcoming game, the other source is asked for it. All football data is provided by
 [TheSportsDB](https://www.thesportsdb.com/) — check their site for API terms.
 
 ## 🐛 Troubleshooting
@@ -293,7 +298,7 @@ automatically advances to the next fixture. All football data is provided by
 |---|---|
 | Not in HACS | Verify the custom repo URL + **Integration** category, then restart HA |
 | Team not found in search | Try the official/common name; results depend on TheSportsDB |
-| No upcoming match | Fixture may not be published yet, or upstream API is down |
+| No upcoming match | Fixture may not be published yet, or upstream API is down. Since 0.5.0 the integration also asks the other source before it gives up |
 | Wrong/old match info | Data refreshes every 3 h; leagues do change schedules |
 | Missing badges | Artwork comes from TheSportsDB — some teams lack artwork upstream |
 

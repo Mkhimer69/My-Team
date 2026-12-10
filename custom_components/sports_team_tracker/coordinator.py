@@ -8,6 +8,11 @@ Failover works even though the two APIs use different team ids: the coordinator
 resolves (and caches) the matching team on the other provider by name, the first
 time it actually needs it.
 
+A provider can also answer with results but no upcoming fixture — TheSportsDB
+lists only the finished game for some teams (Zamalek, for one) while ESPN knows
+the next cup match. The coordinator therefore asks the other provider for the
+missing *next* match instead of showing "No upcoming match".
+
 The poll interval is dynamic: the configured interval normally, 30 minutes in
 the 12 hours before a match and 10 minutes from 30 minutes before kickoff until
 3 hours after — so the lineup, half time and the final score show up quickly
@@ -182,8 +187,33 @@ class SportsTeamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 errors.append(f"{provider.label}: no events returned")
                 continue
 
-            snapshot = result
-            used = provider.key
+            if snapshot is None:
+                snapshot = result
+                used = provider.key
+                if result.get("next"):
+                    break
+                # Results but no published fixture yet: the other provider may
+                # still know the next match, so keep looking instead of
+                # reporting "No upcoming match".
+                _LOGGER.debug(
+                    "%s has no upcoming match for %s — asking the next provider",
+                    provider.label,
+                    self.team_name,
+                )
+                continue
+
+            if not result.get("next"):
+                continue
+
+            snapshot["next"] = result["next"]
+            snapshot["upcoming"] = self._merge_upcoming(
+                snapshot.get("upcoming") or [], result.get("upcoming") or []
+            )
+            _LOGGER.debug(
+                "My Team: the next match for %s came from %s",
+                self.team_name,
+                provider.label,
+            )
             break
 
         if snapshot is None:
@@ -196,6 +226,24 @@ class SportsTeamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._apply_interval(payload)
         return payload
 
+    @staticmethod
+    def _merge_upcoming(
+        first: list[dict[str, Any]], second: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Combine both fixture lists, newest source last, without duplicates."""
+        merged: list[dict[str, Any]] = []
+        seen: set[tuple[Any, Any]] = set()
+        for event in [*first, *second]:
+            if event.get("start") is None:
+                continue
+            key = (event.get("provider"), event.get("id") or event.get("name"))
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(event)
+        merged.sort(key=lambda event: event["start"])
+        return merged[:10]
+
     def _build_payload(
         self,
         snapshot: dict[str, Any],
@@ -203,11 +251,13 @@ class SportsTeamCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         errors: list[str],
     ) -> dict[str, Any]:
         team = snapshot.get("team") or self.team
+        next_event = snapshot.get("next") or {}
         return {
             "team_id": self.team_id,
             "team_name": self.team_name,
             "provider": provider_key,
             "primary_provider": self._provider_key,
+            "next_provider": next_event.get("provider"),
             "team": team,
             "next": snapshot.get("next"),
             "last": snapshot.get("last"),

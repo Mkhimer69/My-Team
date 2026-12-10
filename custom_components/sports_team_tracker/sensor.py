@@ -147,6 +147,7 @@ class SportsTeamSensor(CoordinatorEntity[SportsTeamCoordinator], SensorEntity):
         data = self.coordinator.data
         return {
             "provider": _provider_label(data.get("provider")),
+            "next_match_provider": _provider_label(data.get("next_provider")),
             ATTR_DEGRADED: bool(data.get(ATTR_DEGRADED)),
             "last_update": data.get("updated"),
         }
@@ -162,6 +163,7 @@ class SportsTeamSensor(CoordinatorEntity[SportsTeamCoordinator], SensorEntity):
 
         return {
             "opponent": opponent,
+            "event_provider": _provider_label(event.get("provider")),
             "home_away": "home" if is_home else "away" if is_home is False else None,
             "is_home": is_home,
             "league": event.get("league"),
