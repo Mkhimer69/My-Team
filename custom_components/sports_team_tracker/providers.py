@@ -211,6 +211,10 @@ def parse_espn_event(
         "home_score": home_score,
         "away_score": away_score,
         "status": status,
+        # ESPN sends a running clock ("63:45") and a short detail ("63'");
+        # the card uses them for an exact live minute when they exist.
+        "clock": status_type.get("displayClock"),
+        "status_detail": status_type.get("detail") or status_type.get("shortDetail"),
         "venue": venue.get("fullName"),
         "city": address.get("city"),
         "country": address.get("country"),

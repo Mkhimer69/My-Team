@@ -170,6 +170,8 @@ class SportsTeamSensor(CoordinatorEntity[SportsTeamCoordinator], SensorEntity):
             "season": event.get("season"),
             "round": event.get("round"),
             "status": event.get("status"),
+            "status_detail": event.get("status_detail"),
+            "match_clock": event.get("clock"),
             "match_state": match_state(event, start),
             "home_score": event.get("home_score"),
             "away_score": event.get("away_score"),
