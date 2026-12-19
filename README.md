@@ -9,7 +9,7 @@ Powered by [TheSportsDB](https://www.thesportsdb.com/) · Native HA entities · 
 
 ![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5?logo=home-assistant&logoColor=white)
 ![Release](https://img.shields.io/github/v/release/Mkhimer69/My-Team)
-![Version](https://img.shields.io/badge/version-0.5.0-blue)
+![Version](https://img.shields.io/badge/version-0.7.0-blue)
 ![Stars](https://img.shields.io/github/stars/Mkhimer69/My-Team?style=flat)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -27,6 +27,8 @@ and match-day automations. No YAML required.
 - ⚽ Track **multiple teams**, each with its own entities
 - 🔎 Team search built into the config flow
 - 📅 Next upcoming match, auto-advancing the moment a match is over
+- 🎴 Dashboard card shows the next kickoff, the **live score and match minute**,
+  and keeps the **last finished result** on screen until a new fixture appears
 - 🔁 **Second source fills a missing fixture.** If TheSportsDB lists only a
   finished game (league break, or a cup match it does not carry) the next match
   comes from ESPN instead of showing “No upcoming match”
@@ -35,6 +37,7 @@ and match-day automations. No YAML required.
 - 🕒 Kickoff time as a native **timestamp sensor** (automation-ready)
 - 🌍 All times converted to your Home Assistant timezone
 - 🏟️ Venue, city, league, season & match status
+- 📊 **Match stage line** — league round (`Round 16`), group stage (`Group Stage · Group B · Matchday 3`) or knockout round (`Semi-final · 2nd Leg`, `Final`) so dashboards and TV notifications tell the full story
 - 🖼️ League + team **badge URLs** for rich dashboards & notification artwork
 - 🔄 Automatic refresh every 3 hours
 - 🧩 HACS compatible
@@ -87,12 +90,18 @@ type: custom:sports-team-card
 entity: sensor.zamalek_next_match_2
 accent: "#43a047"      # optional left border colour
 show_venue: true       # optional
+show_last_result: true # optional, keep the last result when no fixture is listed
 ```
 
-It shows the league badge, `Home vs Away`, **Today / Tomorrow / weekday · kickoff
-· in 2d 4h 12m**, switches to **🔴 LIVE NOW** while the match is on, and then
-shows **Full time · 2–1** — a kickoff in the past alone is no longer treated as a
-live match. Tap opens the sensor.
+It shows the league and team badges, the match stage (for example `Round 16`
+or `Group Stage · Group B`), `Home vs Away`, **Today / Tomorrow / weekday
+· kickoff · in 2d 4h**, and switches to **🔴 LIVE 63' · 2–1** while the match is on,
+with a thin progress bar and your team's name in the accent colour. The minute
+comes from the provider clock when it sends one (ESPN does), otherwise it is
+counted from kickoff with the half-time break added; **HT** shows at the break.
+When no next fixture is listed yet, the card keeps the **last finished result**
+with its score and **FT** badge — so a team never shows an empty card. A kickoff
+in the past alone is no longer treated as a live match. Tap opens the sensor.
 
 <details>
 <summary><b>Prefer the Mushroom version?</b></summary>
@@ -118,6 +127,8 @@ State: `Al Ahly vs Smouha`
 |---|---|
 | `home_team` / `away_team` | Team names |
 | `league` / `season` | Competition info |
+| `round` / `group` | Raw round number and group label when the provider sends them |
+| `stage` | One-line match stage: `Round 16`, `Group Stage · Group B · Matchday 3`, `Semi-final · 2nd Leg`, `Final` (empty when the source has no stage data) |
 | `date` / `api_time_utc` / `local_time` | Kickoff details |
 | `venue` / `city` / `country` | Where |
 | `status` / `postponed` | Raw provider status |
@@ -279,7 +290,8 @@ data:
   title: "⚽ Match Center"
   message: >
     🏆 {{ state_attr('sensor.al_ahly_next_match', 'league') }}
-    🏠 {{ state_attr('sensor.al_ahly_next_match', 'home_team') }} ⚔️
+    {% if state_attr('sensor.al_ahly_next_match', 'stage') %}📊 {{ state_attr('sensor.al_ahly_next_match', 'stage') }}
+    {% endif %}🏠 {{ state_attr('sensor.al_ahly_next_match', 'home_team') }} ⚔️
     ✈️ {{ state_attr('sensor.al_ahly_next_match', 'away_team') }}
     🕒 {{ state_attr('sensor.al_ahly_next_match', 'local_time')[:5] }}
   data:
@@ -301,6 +313,30 @@ upcoming game, the other source is asked for it. All football data is provided b
 | No upcoming match | Fixture may not be published yet, or upstream API is down. Since 0.5.0 the integration also asks the other source before it gives up |
 | Wrong/old match info | Data refreshes every 3 h; leagues do change schedules |
 | Missing badges | Artwork comes from TheSportsDB — some teams lack artwork upstream |
+
+## 🧾 Changelog
+
+### 0.7.0
+- Sensors: new `stage` and `group` attributes explain the match stage in one line.
+  League matches show the round (`Round 16`); group-stage matches show the group
+  and matchday when known (`Group Stage · Group B · Matchday 3`); knockout ties
+  show the round (`Round of 16`, `Quarter-final`, `Semi-final`, `Final`) plus the
+  leg when the provider sends it (`Semi-final · 2nd Leg`).
+- Sources: TheSportsDB `intRound` / `strGroup`; ESPN `seasonType`, `week`,
+  event notes and group. For ESPN group-stage fixtures the group letter is read
+  from the match scoreboard when the next-event payload omits it.
+- Card: shows the stage line under the league name.
+- Notifications: add `{% if state_attr(info, 'stage') %}📊 {{ state_attr(info, 'stage') }}{% endif %}`
+  as an extra line in your match template.
+
+### 0.6.0
+- Card: shows the live score, the match minute and a progress bar during a match.
+- Card: keeps the last finished result (score, **FT**, win/draw/loss colour) when
+  no next fixture is listed, instead of an empty card.
+- Sensors: `match_clock` and `status_detail` attributes for an exact live minute.
+
+### 0.5.0
+- Second source fills a missing next fixture; match state and score exposed.
 
 ## ❤️ Contributing
 Issues and PRs are welcome. When reporting a bug include: HA version, My Team

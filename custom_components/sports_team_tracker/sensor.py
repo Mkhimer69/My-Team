@@ -169,6 +169,8 @@ class SportsTeamSensor(CoordinatorEntity[SportsTeamCoordinator], SensorEntity):
             "league": event.get("league"),
             "season": event.get("season"),
             "round": event.get("round"),
+            "group": event.get("group"),
+            "stage": event.get("stage"),
             "status": event.get("status"),
             "status_detail": event.get("status_detail"),
             "match_clock": event.get("clock"),
@@ -230,6 +232,9 @@ class NextMatchSensor(SportsTeamSensor):
                     e["start"].isoformat() if isinstance(e.get("start"), datetime) else None
                 ),
                 "league": e.get("league"),
+                "round": e.get("round"),
+                "group": e.get("group"),
+                "stage": e.get("stage"),
             }
             for e in events[:5]
         ]

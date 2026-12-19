@@ -132,6 +132,17 @@ class SportsTeamCard extends HTMLElement {
           overflow: hidden;
           text-overflow: ellipsis;
         }
+        .stage {
+          margin-top: 3px;
+          font-size: 11.5px;
+          font-weight: 600;
+          line-height: 1.3;
+          color: var(--secondary-text-color);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .stage.empty { display: none; }
         .chip {
           flex: 0 0 auto;
           display: inline-flex;
@@ -243,6 +254,7 @@ class SportsTeamCard extends HTMLElement {
           <span class="league-name"></span>
           <span class="chip"></span>
         </div>
+        <div class="stage empty"></div>
         <div class="teams">
           <div class="team home"><img class="crest home empty" alt="" /><span class="name home"></span></div>
           <div class="score"></div>
@@ -274,6 +286,7 @@ class SportsTeamCard extends HTMLElement {
     const card = root.querySelector('ha-card');
     const leagueImg = root.querySelector('.league-img');
     const leagueName = root.querySelector('.league-name');
+    const stageEl = root.querySelector('.stage');
     const chip = root.querySelector('.chip');
     const home = root.querySelector('.team.home');
     const away = root.querySelector('.team.away');
@@ -300,6 +313,9 @@ class SportsTeamCard extends HTMLElement {
     chip.className = 'chip';
     chip.removeAttribute('title');
     leagueImg.classList.add('empty');
+    stageEl.classList.add('empty');
+    stageEl.textContent = '';
+    stageEl.removeAttribute('title');
     crestHome.classList.add('empty');
     crestAway.classList.add('empty');
     home.classList.remove('ours');
@@ -335,6 +351,11 @@ class SportsTeamCard extends HTMLElement {
     card.style.setProperty('--sports-accent', accent);
 
     leagueName.textContent = a.league || (isFinished ? 'Last match' : 'Next match');
+    if (a.stage) {
+      stageEl.textContent = a.stage;
+      stageEl.title = a.stage;
+      stageEl.classList.remove('empty');
+    }
 
     const teamNames = this._teams(a, info.state);
     nameHome.textContent = teamNames.home;
@@ -575,7 +596,7 @@ if (!window.customCards.some(c => c.type === 'sports-team-card')) {
   window.customCards.push({
     type: 'sports-team-card',
     name: 'My Team Match',
-    description: 'Next match with a countdown, the live score and minute, or the last finished result.',
+    description: 'Next match with the league round or stage, a countdown, the live score and minute, or the last finished result.',
     preview: true,
     documentationURL: 'https://github.com/Mkhimer69/My-Team#-add-the-card'
   });
